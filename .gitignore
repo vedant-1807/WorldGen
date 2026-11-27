@@ -1,0 +1,19 @@
+# generated images and training data are reproducible with `worldgen layouts` / `worldgen generate`
+data/generated/
+data/train/
+# LoRA weights and benchmark samples (large); summaries stay committed in artifacts/
+artifacts/lora/**/*.safetensors
+artifacts/benchmark/*/
+mlruns/
+mlflow.db
+# environments and caches
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.DS_Store
+.claude/

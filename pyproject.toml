@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "worldgen"
+version = "0.1.0"
+description = "Generative AI for game environments: Stable Diffusion + ControlNet, LoRA fine-tuning, CLIP evaluation and MLflow benchmarking"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Vedant Bhenia" }]
+dependencies = [
+  "torch>=2.2",
+  "torchvision>=0.17",
+  "diffusers>=0.30",
+  "transformers>=4.40",
+  "accelerate>=0.30",
+  "peft>=0.11",
+  "safetensors>=0.4",
+  "huggingface_hub>=0.23",
+  "opencv-python-headless>=4.9",
+  "numpy>=1.26",
+  "pillow>=10",
+  "pandas>=2.1",
+  "mlflow>=2.12",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "matplotlib", "jupyter", "nbformat", "nbconvert", "ipykernel"]
+
+[project.scripts]
+worldgen = "worldgen.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["worldgen"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning", "ignore::FutureWarning"]
