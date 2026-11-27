@@ -48,8 +48,9 @@ class GenerationConfig:
     guidance_scale: float = 7.0
     width: int = 512
     height: int = 512
-    controlnet_conditioning_scale: float = 0.8
+    controlnet_conditioning_scale: float = 0.4  # chosen by the conditioning pilot (artifacts/benchmark/control_pilot)
     control_guidance_end: float = 1.0
+    canny_scale: float | None = None  # weight of the edge ControlNet when it differs from the depth one
     lora_scale: float = 0.0  # 0 disables the adapter
     seed: int = 0
 

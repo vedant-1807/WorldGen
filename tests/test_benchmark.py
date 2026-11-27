@@ -39,7 +39,11 @@ def _cases(n=3):
 def test_config_grid_and_run_name():
     grid = config_grid(schedulers=["ddim", "dpmpp_2m"], steps=[20, 50], guidance=[7.0])
     assert len(grid) == 4 and {g.scheduler for g in grid} == {"ddim", "dpmpp_2m"}
-    assert run_name(GenerationConfig(scheduler="ddim", num_inference_steps=50, lora_scale=0.7), "base", "canny") == "canny-base-ddim-s50-g7-c0.8-lora0.7"
+    assert run_name(GenerationConfig(scheduler="ddim", num_inference_steps=50, controlnet_conditioning_scale=0.8, control_guidance_end=1.0, lora_scale=0.7), "base", "canny") == "canny-base-ddim-s50-g7-c0.8-lora0.7"
+    assert run_name(GenerationConfig(controlnet_conditioning_scale=0.5, control_guidance_end=0.6), "base", "depth").endswith("-c0.5-e0.6")
+    assert len(config_grid(control_scales=[0.4, 0.8], control_ends=[0.5, 1.0])) == 4
+    assert len(config_grid(canny_scales=[0.2, None])) == 2
+    assert run_name(GenerationConfig(controlnet_conditioning_scale=0.4, canny_scale=0.2), "base", "canny+depth").endswith("-c0.4-k0.2")
 
 
 def test_run_benchmark_logs_to_mlflow_and_csv(tmp_path, fake_embedder):
@@ -52,7 +56,7 @@ def test_run_benchmark_logs_to_mlflow_and_csv(tmp_path, fake_embedder):
         progress=lambda s: None,
     )
     assert len(df) == 8 and len(pipe.calls) == 8 * 3
-    assert {"sec_per_image", "clip_score_mean", "diversity", "edge_f1", "prompt_style", "scheduler"} <= set(df.columns)
+    assert {"sec_per_image", "clip_score_mean", "clip_score_prompt_mean", "diversity", "edge_f1", "prompt_style", "scheduler"} <= set(df.columns)
     assert (df["edge_f1"] > 0.5).all()
     assert (tmp_path / "bench" / "benchmark.csv").exists()
     assert (tmp_path / "bench" / df["run_name"].iloc[0] / "medieval_castle_01.png").exists()

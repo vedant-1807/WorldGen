@@ -19,7 +19,7 @@ from PIL import Image
 
 from .config import GenerationConfig
 from .evaluation import evaluate_set
-from .prompts import NEGATIVE_PROMPTS, PROMPT_STYLES, build_prompt
+from .prompts import build_prompt, caption_for
 
 
 @dataclass
@@ -48,21 +48,29 @@ def config_grid(
     schedulers: Sequence[str] = ("dpmpp_2m",),
     steps: Sequence[int] = (25,),
     guidance: Sequence[float] = (7.0,),
-    control_scales: Sequence[float] = (0.8,),
+    control_scales: Sequence[float] | None = None,
     lora_scales: Sequence[float] = (0.0,),
     base: GenerationConfig | None = None,
+    control_ends: Sequence[float] | None = None,
+    canny_scales: Sequence[float | None] | None = None,
 ) -> list[GenerationConfig]:
     """Cartesian product of the swept dimensions, each applied on top of `base`."""
     base = base or GenerationConfig()
+    control_ends = control_ends or (base.control_guidance_end,)
+    canny_scales = canny_scales or (base.canny_scale,)
+    control_scales = control_scales or (base.controlnet_conditioning_scale,)
     grid = []
-    for sch, st, g, cs, ls in itertools.product(schedulers, steps, guidance, control_scales, lora_scales):
-        grid.append(replace(base, scheduler=sch, num_inference_steps=st, guidance_scale=g, controlnet_conditioning_scale=cs, lora_scale=ls))
+    for sch, st, g, cs, ce, ks, ls in itertools.product(schedulers, steps, guidance, control_scales, control_ends, canny_scales, lora_scales):
+        grid.append(replace(base, scheduler=sch, num_inference_steps=st, guidance_scale=g, controlnet_conditioning_scale=cs,
+                            control_guidance_end=ce, canny_scale=ks, lora_scale=ls))
     return grid
 
 
 def run_name(cfg: GenerationConfig, style: str, mode: str) -> str:
     lora = f"-lora{cfg.lora_scale:g}" if cfg.lora_scale else ""
-    return f"{mode}-{style}-{cfg.scheduler}-s{cfg.num_inference_steps}-g{cfg.guidance_scale:g}-c{cfg.controlnet_conditioning_scale:g}{lora}"
+    end = f"-e{cfg.control_guidance_end:g}" if cfg.control_guidance_end < 1.0 else ""
+    canny = f"-k{cfg.canny_scale:g}" if cfg.canny_scale is not None else ""
+    return f"{mode}-{style}-{cfg.scheduler}-s{cfg.num_inference_steps}-g{cfg.guidance_scale:g}-c{cfg.controlnet_conditioning_scale:g}{canny}{end}{lora}"
 
 
 def run_benchmark(
@@ -100,7 +108,7 @@ def run_benchmark(
             for cfg in configs:
                 name = run_name(cfg, style, mode)
                 progress(f"[benchmark] {name}")
-                images, prompts, edges, depths, latencies = [], [], [], [], []
+                images, prompts, references, edges, depths, latencies = [], [], [], [], [], []
                 for k, case in enumerate(cases):
                     prompt = build_prompt(case.category, style)
                     res = pipe.generate(
@@ -113,6 +121,7 @@ def run_benchmark(
                     )
                     images.extend(res.images)
                     prompts.extend([prompt.text] * len(res.images))
+                    references.extend([caption_for(case.category)] * len(res.images))
                     latencies.append(res.seconds_per_image)
                     if "canny" in mode:
                         edges.extend([case.canny] * len(res.images))
@@ -132,6 +141,7 @@ def run_benchmark(
                     condition_edges=edges or None,
                     condition_depths=depths or None,
                     depth_estimator=depth_estimator,
+                    reference_texts=references,
                 )
                 metrics = {**summary.as_dict(), "sec_per_image": sum(latencies) / len(latencies)}
                 params = {**cfg.to_dict(), "prompt_style": style, "control_mode": mode, "images_per_case": images_per_case, "n_cases": len(cases)}

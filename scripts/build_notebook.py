@@ -72,7 +72,8 @@ from worldgen.pipeline import WorldGenPipeline
 pipe = WorldGenPipeline(local_files_only=True)
 prompt = build_prompt(category, "optimized")
 print(prompt.text)
-cfg = GenerationConfig(scheduler="dpmpp_2m", num_inference_steps=25, guidance_scale=7.0, controlnet_conditioning_scale=0.8, seed=3)
+cfg = GenerationConfig(seed=3)  # the defaults chosen by the conditioning pilot
+print(cfg)
 result = pipe.generate(prompt.text, cfg, negative_prompt=prompt.negative, control_images=[edges, depth], control_mode="canny+depth")
 image = result.images[0]
 print(f"{result.latency_s:.1f} s on {pipe.device} ({pipe.dtype})")

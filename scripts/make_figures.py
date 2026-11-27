@@ -17,8 +17,13 @@ from PIL import Image  # noqa: E402
 from worldgen.conditioning import DepthEstimator, canny_edges  # noqa: E402
 from worldgen.prompts import SCENE_CATEGORIES  # noqa: E402
 
+from worldgen.benchmark import run_name  # noqa: E402
+from worldgen.config import GenerationConfig  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 BENCH = ROOT / "artifacts" / "benchmark"
+DEFAULT = run_name(GenerationConfig(), "optimized", "canny+depth")
+DEFAULT_BASE = run_name(GenerationConfig(), "base", "canny+depth")
 FIG = ROOT / "docs" / "figures"
 FIG.mkdir(parents=True, exist_ok=True)
 plt.rcParams.update({"figure.dpi": 130, "axes.spines.top": False, "axes.spines.right": False, "font.size": 9})
@@ -32,7 +37,7 @@ def load(name: str) -> pd.DataFrame | None:
 
 def gallery():
     """Layout sketch -> edges -> depth -> generation for six scenes."""
-    run = BENCH / "prompt_styles" / "canny+depth-optimized-dpmpp_2m-s25-g7-c0.8"
+    run = BENCH / "prompt_styles" / DEFAULT
     if not run.exists():
         return
     cats = ["medieval_castle", "cyberpunk_street", "underwater_city", "floating_sky_islands", "volcanic_wasteland", "dwarven_mine"]
@@ -56,7 +61,7 @@ def gallery():
 
 
 def twelve_scenes():
-    run = BENCH / "prompt_styles" / "canny+depth-optimized-dpmpp_2m-s25-g7-c0.8"
+    run = BENCH / "prompt_styles" / DEFAULT
     if not run.exists():
         return
     cats = list(SCENE_CATEGORIES)
@@ -93,8 +98,8 @@ def prompt_styles():
     plt.close(fig)
 
     # side by side example
-    base_run = BENCH / "prompt_styles" / "canny+depth-base-dpmpp_2m-s25-g7-c0.8"
-    opt_run = BENCH / "prompt_styles" / "canny+depth-optimized-dpmpp_2m-s25-g7-c0.8"
+    base_run = BENCH / "prompt_styles" / DEFAULT_BASE
+    opt_run = BENCH / "prompt_styles" / DEFAULT
     cats = ["enchanted_forest", "sci_fi_space_station", "haunted_graveyard", "tropical_beach_cove"]
     if base_run.exists() and opt_run.exists():
         fig, axes = plt.subplots(2, len(cats), figsize=(2.2 * len(cats), 4.6))
@@ -134,7 +139,7 @@ def conditioning():
     fig.savefig(FIG / "conditioning.png")
     plt.close(fig)
 
-    run_of = {m: BENCH / "modes" / f"{m}-optimized-dpmpp_2m-s25-g7-c0.8" for m in modes}
+    run_of = {m: BENCH / "modes" / run_name(GenerationConfig(), "optimized", m) for m in modes}
     cat = "snowy_mountain_village"
     if all(r.exists() for r in run_of.values()):
         fig, axes = plt.subplots(1, len(modes) + 1, figsize=(2.2 * (len(modes) + 1), 2.5))

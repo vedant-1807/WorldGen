@@ -55,3 +55,14 @@ def test_evaluate_set_with_fake_embedders(fake_embedder, rgb_image):
     d = s.as_dict()
     assert d["n_images"] == 3 and 0 <= d["clip_score_mean"] <= 100 and d["diversity"] > 0
     assert d["edge_f1"] > 0.95 and abs(d["depth_corr"] - 1.0) < 1e-6
+
+
+def test_evaluate_set_reference_texts(fake_embedder, rgb_image):
+    images = [rgb_image, rgb_image.rotate(90)]
+    s = evaluate_set(images, ["decorated prompt a", "decorated prompt b"], fake_embedder.images, fake_embedder.texts,
+                     reference_texts=["scene a", "scene b"])
+    d = s.as_dict()
+    assert "clip_score_prompt_mean" in d and d["clip_score_prompt_mean"] != d["clip_score_mean"]
+    import pytest
+    with pytest.raises(ValueError):
+        evaluate_set(images, ["a", "b"], fake_embedder.images, fake_embedder.texts, reference_texts=["only one"])

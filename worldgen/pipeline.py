@@ -186,7 +186,10 @@ class WorldGenPipeline:
                 raise ValueError(f"{control_mode} needs {n_expected} control image(s), got {len(control_images)}")
             self.control_pipe.controlnet = self._controlnet_for(control_mode)
             imgs = list(control_images) if n_expected > 1 else control_images[0]
-            scales = [cfg.controlnet_conditioning_scale] * n_expected if n_expected > 1 else cfg.controlnet_conditioning_scale
+            canny_scale = cfg.controlnet_conditioning_scale if cfg.canny_scale is None else cfg.canny_scale
+            per_mode = {"canny": canny_scale, "depth": cfg.controlnet_conditioning_scale}
+            names = [m for m in ("canny", "depth") if m in control_mode]
+            scales = [per_mode[m] for m in names] if n_expected > 1 else per_mode[names[0]]
             out = self.control_pipe(
                 image=imgs,
                 controlnet_conditioning_scale=scales,

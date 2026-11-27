@@ -156,6 +156,8 @@ class EvaluationSummary:
     diversity: float
     n_images: int
     structural: dict[str, float]
+    clip_score_prompt_mean: float | None = None
+    clip_score_prompt_std: float | None = None
 
     def as_dict(self) -> dict[str, float]:
         d = {
@@ -164,6 +166,9 @@ class EvaluationSummary:
             "diversity": self.diversity,
             "n_images": self.n_images,
         }
+        if self.clip_score_prompt_mean is not None:
+            d["clip_score_prompt_mean"] = self.clip_score_prompt_mean
+            d["clip_score_prompt_std"] = self.clip_score_prompt_std
         d.update(self.structural)
         return d
 
@@ -177,13 +182,28 @@ def evaluate_set(
     condition_depths: Sequence[Image.Image] | None = None,
     depth_estimator: Callable[[Image.Image], Image.Image] | None = None,
     scale: float = 100.0,
+    reference_texts: Sequence[str] | None = None,
 ) -> EvaluationSummary:
-    """Score a set of generations against their prompts and (optionally) their control images."""
+    """Score a set of generations against their prompts and (optionally) their control images.
+
+    `clip_score_mean` is computed against `reference_texts` when given (the plain scene
+    description, identical across prompt styles, so that prompt engineering is judged on
+    whether the image shows the intended scene rather than on how well it echoes its own
+    decorated prompt), with the score against the literal prompt kept as
+    `clip_score_prompt_mean`. Without references, the prompts are the references.
+    """
     if len(images) != len(prompts):
         raise ValueError("images and prompts must align")
+    if reference_texts is not None and len(reference_texts) != len(images):
+        raise ValueError("reference_texts must align with images")
     img_e = image_embedder(images)
-    txt_e = text_embedder(prompts)
-    scores = clip_score_from_embeds(img_e, txt_e, scale=scale)
+    prompt_scores = clip_score_from_embeds(img_e, text_embedder(prompts), scale=scale)
+    if reference_texts is not None:
+        scores = clip_score_from_embeds(img_e, text_embedder(reference_texts), scale=scale)
+        prompt_mean = float(prompt_scores.mean())
+        prompt_std = float(prompt_scores.std(unbiased=False)) if len(prompt_scores) > 1 else 0.0
+    else:
+        scores, prompt_mean, prompt_std = prompt_scores, None, None
     structural: dict[str, float] = {}
     if condition_edges is not None:
         rows = [edge_consistency(c, g) for c, g in zip(condition_edges, images)]
@@ -198,4 +218,6 @@ def evaluate_set(
         diversity=diversity(img_e),
         n_images=len(images),
         structural=structural,
+        clip_score_prompt_mean=prompt_mean,
+        clip_score_prompt_std=prompt_std,
     )

@@ -20,7 +20,7 @@ from PIL import Image
 from dataclasses import replace
 
 from .config import CONTROL_MODES, GenerationConfig, LoRAConfig, TrainConfig
-from .prompts import PROMPT_STYLES, SCENE_CATEGORIES, build_prompt
+from .prompts import PROMPT_STYLES, SCENE_CATEGORIES, build_prompt, caption_for
 
 
 def _category_of(path: Path) -> str:
@@ -80,7 +80,7 @@ def cmd_generate(args):
     cfg = GenerationConfig(
         scheduler=args.scheduler, num_inference_steps=args.steps, guidance_scale=args.guidance,
         width=args.size, height=args.size, controlnet_conditioning_scale=args.control_scale,
-        lora_scale=args.lora_scale, seed=args.seed,
+        control_guidance_end=args.control_end, canny_scale=args.canny_scale, lora_scale=args.lora_scale, seed=args.seed,
     )
     meta_path = out / "metadata.jsonl"
     with meta_path.open("a") as meta:
@@ -125,7 +125,8 @@ def cmd_evaluate(args):
         depths = [Image.open(folder / r["control"][idx]) for r in rows]
     scorer = CLIPScorer()
     summary = evaluate_set(images, prompts, scorer.image_embeds, scorer.text_embeds, condition_edges=edges,
-                           condition_depths=depths, depth_estimator=default_depth_estimator() if depths else None)
+                           condition_depths=depths, depth_estimator=default_depth_estimator() if depths else None,
+                           reference_texts=[caption_for(r["category"]) for r in rows])
     result = {**summary.as_dict(), "sec_per_image_mean": sum(r["sec_per_image"] for r in rows) / len(rows), "folder": str(folder),
               "style": args.style, "mode": args.mode}
     print(json.dumps(result, indent=2))
@@ -160,7 +161,8 @@ def cmd_benchmark(args):
     pipe = _load_pipe(args)
     scorer = CLIPScorer()
     configs = config_grid(args.schedulers, args.steps, args.guidance, args.control_scales, args.lora_scales,
-                          base=GenerationConfig(width=args.size, height=args.size, seed=args.seed))
+                          base=GenerationConfig(width=args.size, height=args.size, seed=args.seed), control_ends=args.control_ends,
+                          canny_scales=args.canny_scales)
     print(f"{len(configs)} configs x {len(args.styles)} styles x {len(args.modes)} modes x {len(cases)} cases")
     df = run_benchmark(pipe, cases, configs, scorer.image_embeds, scorer.text_embeds, styles=args.styles, control_modes=args.modes,
                        images_per_case=args.n, depth_estimator=default_depth_estimator() if any("depth" in m for m in args.modes) else None,
@@ -203,7 +205,9 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--scheduler", default="dpmpp_2m")
     g.add_argument("--steps", type=int, default=25)
     g.add_argument("--guidance", type=float, default=7.0)
-    g.add_argument("--control-scale", type=float, default=0.8)
+    g.add_argument("--control-scale", type=float, default=GenerationConfig.controlnet_conditioning_scale)
+    g.add_argument("--control-end", type=float, default=GenerationConfig.control_guidance_end)
+    g.add_argument("--canny-scale", type=float, default=None)
     g.add_argument("--lora-scale", type=float, default=0.0)
     g.add_argument("--n", type=int, default=1, help="images per layout")
     g.set_defaults(func=cmd_generate)
@@ -247,7 +251,9 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--schedulers", nargs="+", default=["dpmpp_2m"])
     b.add_argument("--steps", nargs="+", type=int, default=[25])
     b.add_argument("--guidance", nargs="+", type=float, default=[7.0])
-    b.add_argument("--control-scales", nargs="+", type=float, default=[0.8])
+    b.add_argument("--control-scales", nargs="+", type=float, default=[GenerationConfig.controlnet_conditioning_scale])
+    b.add_argument("--control-ends", nargs="+", type=float, default=None, help="control_guidance_end values (fraction of steps the ControlNets steer)")
+    b.add_argument("--canny-scales", nargs="+", type=float, default=None, help="edge-ControlNet weights to try (default: same as the depth one)")
     b.add_argument("--lora-scales", nargs="+", type=float, default=[0.0])
     b.add_argument("--n", type=int, default=1)
     b.add_argument("--baseline", default=None, help="run_name to compare against (see benchmark.run_name)")
